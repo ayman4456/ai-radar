@@ -132,7 +132,7 @@ const TOOLS = [
           benefit: text("كيف أستفيد منه"),
           url: text("رابط المصدر كما ظهر في نتائج البحث"),
         }),
-        platforms: list("جديد المنصات الكبرى غير Claude: ChatGPT وGemini وNotebookLM وCopilot وGrok وPerplexity وغيرها، من 2 إلى 5.", {
+        platforms: list("جديد المنصات الكبرى غير Claude: ChatGPT وGemini وGemini Notebook (سابقًا NotebookLM) وCopilot وGrok وPerplexity وغيرها، من 2 إلى 5.", {
           platform: text("اسم المنصة فقط، مثل ChatGPT أو Gemini"),
           title: text("اسم الميزة أو النموذج الجديد"),
           what: text("ما الجديد، ومتاح لمن (مجاني أو مدفوع) إن ذُكر"),

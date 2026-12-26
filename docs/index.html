@@ -24,6 +24,9 @@ button{cursor:pointer}
 header{padding:2rem 0 1.25rem}
 h1{font-size:clamp(1.6rem,6vw,2.2rem);line-height:1.35;margin:0}
 header p{margin:.25rem 0 0;color:var(--soft)}
+.tabs{display:flex;gap:.35rem;background:var(--tint);border-radius:.9rem;padding:.3rem;margin-bottom:1rem}
+.tabs button{flex:1;min-height:2.75rem;border:0;border-radius:.65rem;background:none;font-weight:700}
+.tabs button[aria-pressed=true]{background:var(--card);color:var(--brand)}
 .today{background:var(--brand);color:var(--on-brand);border-radius:1rem;padding:1.1rem 1.25rem;margin-bottom:1rem}
 .today h2{font-size:1.1rem;margin:0 0 .25rem}
 .today p{margin:0}
@@ -46,6 +49,7 @@ article p{margin:0 0 .7rem;overflow-wrap:anywhere;white-space:pre-line}
 dl{margin:0}
 dt{font-weight:700;font-size:.95rem}
 dd{margin:0 0 .7rem;overflow-wrap:anywhere;white-space:pre-line}
+dl.warn dt{color:var(--star)}
 dl.use{background:var(--tint);border-radius:.75rem;padding:.7rem .9rem;margin-bottom:.8rem}
 dl.use dd{margin:0}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;border-top:1px solid var(--line);padding-top:.7rem}
@@ -68,6 +72,7 @@ footer{color:var(--soft);font-size:.9rem;padding:1.5rem 0 2.5rem}
     <h1>رادار الذكاء الاصطناعي</h1>
     <p id="sub">أدوات وتحديثات مختارة، كل أحد وأربعاء</p>
   </header>
+  <div class="tabs" id="tabs" role="group" aria-label="أقسام الصفحة"></div>
   <section class="today" id="today" hidden><h2>جرّب اليوم</h2><p></p></section>
   <div class="bar" id="bar" hidden>
     <input type="search" id="q" placeholder="ابحث عن أداة أو ميزة" aria-label="بحث في النشرات">
@@ -86,7 +91,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify([...v])); } catch {} },
 };
 const marks = { fav: store.get("radar-fav"), tried: store.get("radar-tried") };
-let issues = [], filter = "all", query = "", shown = PAGE;
+let issues = [], guide = [], checked = "", view = "issues", filter = "all", query = "", shown = PAGE;
 
 // توحيد الهمزات والتشكيل حتى يجد البحث «أداة» عند كتابة «اداه»
 const norm = (s) => s.toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
@@ -102,7 +107,7 @@ function flatten(issue) {
 }
 
 const match = (x) =>
-  (filter === "all" || filter === x.type || (filter === "fav" && marks.fav.has(x.id)) || (filter === "todo" && x.type === "tool" && !marks.tried.has(x.id)) || filter === x.category) &&
+  (filter === "all" || filter === x.type || (filter === "fav" && marks.fav.has(x.id)) || (filter === "todo" && (x.type === "tool" || x.type === "guide") && !marks.tried.has(x.id)) || filter === x.category) &&
   norm(query).split(/\s+/).every((w) => x.text.includes(w));
 
 function toggle(kind, item, on, off) {
@@ -124,36 +129,51 @@ function card(x) {
       else { await navigator.clipboard.writeText(link); share.textContent = "نُسخ الرابط"; setTimeout(() => (share.textContent = "مشاركة"), 2000); }
     } catch {}
   };
+  const g = x.type === "guide";
   return el("article", { id: x.id },
-    el("span", { className: "kind", textContent: x.kind }),
+    !g && el("span", { className: "kind", textContent: x.kind }),
     el("h3", { textContent: x.title, dir: "auto" }),
     el("p", { textContent: x.what }),
-    row("طريقة العمل", x.how),
-    row("كيف تستفيد منها", x.use || x.benefit, "use"),
+    row(g ? "كيف تبدأ" : "طريقة العمل", x.how),
+    row(g ? "متى تستخدمها" : "كيف تستفيد منها", x.use || x.benefit, "use"),
     row("السعر ودعم العربية", x.price),
+    row("الخطة المجانية", x.free),
+    row("انتبه", x.warn, "warn"),
     el("div", { className: "acts" },
       toggle("fav", x, "★ مفضلة", "☆ مفضلة"),
-      x.type === "tool" && toggle("tried", x, "✓ جرّبتها", "جرّبتها؟"),
+      (g || x.type === "tool") && toggle("tried", x, "✓ جرّبتها", "جرّبتها؟"),
       share,
-      url ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: "المصدر" }) : el("span", { textContent: "بلا مصدر موثّق" })));
+      url ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: g ? "فتح الأداة" : "المصدر" }) : el("span", { textContent: "بلا مصدر موثّق" })));
 }
 
 const message = (title, body) => el("div", { className: "empty" }, el("h2", { textContent: title }), el("p", { textContent: body }));
 
+function drawGuide() {
+  const found = guide.filter(match), cats = [...new Set(found.map((x) => x.category))];
+  const out = cats.map((c) => el("section", { className: "issue" }, el("h2", { textContent: c }), ...found.filter((x) => x.category === c).map(card)));
+  if (found.length) out.unshift(el("p", { className: "note", style: "margin:1rem 0 0", textContent: `${found.length} أداة. جُمعت المعلومات في ${day(checked)}، والحدود المجانية تتغير كثيرًا.` }));
+  else out.push(nothing());
+  $("#list").replaceChildren(...out);
+}
+
+const nothing = () => filter === "fav" && !query ? message("لا مفضلة بعد", "اضغط «مفضلة» تحت أي عنصر ليظهر هنا.") : message("لا نتائج", "جرّب كلمة أخرى أو اختر «الكل».");
+
 function draw() {
+  if (view === "guide") return drawGuide();
+  if (!issues.length) return $("#list").replaceChildren(message("لا توجد نشرات بعد", "ستظهر أول نشرة هنا بعد أول تشغيل للوكيل. تصفّح دليل الأدوات الآن."));
   const found = issues.map((i) => ({ ...i, items: i.items.filter(match) })).filter((i) => i.items.length);
   const out = found.slice(0, shown).map((i) => el("section", { className: "issue" },
     el("h2", { textContent: day(i.date) }),
     i.notice && el("p", { className: "note", textContent: i.notice }),
     ...i.items.map(card)));
-  if (!found.length) out.push(filter === "fav" && !query ? message("لا مفضلة بعد", "اضغط «مفضلة» تحت أي عنصر ليظهر هنا.") : message("لا نتائج", "جرّب كلمة أخرى أو اختر «الكل»."));
+  if (!found.length) out.push(nothing());
   if (found.length > shown) out.push(el("button", { type: "button", className: "more", textContent: "عرض الأقدم", onclick: () => { shown += PAGE; draw(); } }));
   $("#list").replaceChildren(...out);
 }
 
 function chips() {
-  const cats = [...new Set(issues.flatMap((i) => i.items.map((x) => x.category)).filter(Boolean))];
-  const all = [["all", "الكل"], ["tool", "الأدوات"], ["platform", "ChatGPT وGemini وغيرهما"], ["code", "Claude Code"], ["claude", "Claude"], ["fav", "المفضلة"], ["todo", "أدوات لم أجربها"], ...cats.map((c) => [c, c])];
+  const cats = [...new Set((view === "guide" ? guide : issues.flatMap((i) => i.items)).map((x) => x.category).filter(Boolean))];
+  const all = view === "guide" ? [["all", "الكل"], ...cats.map((c) => [c, c]), ["fav", "المفضلة"], ["todo", "لم أجربها"]] : [["all", "الكل"], ["tool", "الأدوات"], ["platform", "ChatGPT وGemini وغيرهما"], ["code", "Claude Code"], ["claude", "Claude"], ["fav", "المفضلة"], ["todo", "أدوات لم أجربها"], ...cats.map((c) => [c, c])];
   $("#chips").replaceChildren(...all.map(([key, label]) => {
     const b = el("button", { type: "button", textContent: label });
     b.setAttribute("aria-pressed", key === filter);
@@ -164,17 +184,33 @@ function chips() {
 
 $("#q").oninput = (e) => { query = e.target.value.trim(); shown = PAGE; draw(); };
 
-fetch("data.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => {
-  issues = d.issues.map(flatten);
-  if (!issues.length) return $("#list").replaceChildren(message("لا توجد نشرات بعد", "ستظهر أول نشرة هنا بعد أول تشغيل للوكيل."));
-  $("#sub").textContent = "آخر نشرة: " + day(issues[0].date);
-  if (issues[0].try_today) { $("#today p").textContent = issues[0].try_today; $("#today").hidden = false; }
-  $("#bar").hidden = false;
-  const target = location.hash.slice(1), at = issues.findIndex((i) => i.items.some((x) => x.id === target));
-  if (at >= shown) shown = at + 1;
+function show(next) {
+  view = next; filter = "all"; query = $("#q").value = ""; shown = PAGE;
+  const tabs = [["issues", "النشرات"], ["guide", "دليل الأدوات"]].map(([key, label]) => {
+    const b = el("button", { type: "button", textContent: label, onclick: () => show(key) });
+    b.setAttribute("aria-pressed", key === view);
+    return b;
+  });
+  $("#tabs").replaceChildren(...tabs);
+  $("#today").hidden = view === "guide" || !issues[0]?.try_today;
+  $("#bar").hidden = view === "issues" && !issues.length;
   chips(); draw();
-  if (at >= 0) { location.hash = ""; location.hash = target; }
-}).catch(() => $("#list").replaceChildren(message("تعذّر تحميل النشرات", "تحقق من اتصالك ثم أعد تحميل الصفحة.")));
+}
+
+const load = (file) => fetch(file, { cache: "no-cache" }).then((r) => { if (!r.ok) throw 0; return r.json(); });
+Promise.all([load("data.json"), load("guide.json")]).then(([d, g]) => {
+  issues = d.issues.map(flatten);
+  checked = g.checked;
+  guide = g.tools.map((x) => ({ ...x, type: "guide", title: x.name, text: norm(Object.values(x).join(" ")) }));
+  if (issues.length) {
+    $("#sub").textContent = "آخر نشرة: " + day(issues[0].date);
+    $("#today p").textContent = issues[0].try_today;
+  }
+  const target = location.hash.slice(1), at = issues.findIndex((i) => i.items.some((x) => x.id === target));
+  show(target.startsWith("guide") || !issues.length ? "guide" : "issues");
+  if (at >= shown) { shown = at + 1; draw(); }
+  if (at >= 0 || guide.some((x) => x.id === target)) { location.hash = ""; location.hash = target; }
+}).catch(() => $("#list").replaceChildren(message("تعذّر تحميل الصفحة", "تحقق من اتصالك ثم أعد تحميلها.")));
 </script>
 </body>
 </html>
