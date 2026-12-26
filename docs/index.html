@@ -94,11 +94,11 @@ const day = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("ar-SA-u-ca-gre
 
 function flatten(issue) {
   const add = (type, kind, list) => (list || []).map((x, i) => {
-    const item = { ...x, type, kind: x.category || kind, title: x.name || x.title, id: `${issue.id}-${type}-${i}` };
+    const item = { ...x, type, kind: x.category || x.platform || kind, title: x.name || x.title, id: `${issue.id}-${type}-${i}` };
     item.text = norm([item.title, item.kind, x.what, x.how, x.use, x.benefit, x.price].join(" "));
     return item;
   });
-  return { ...issue, items: [...add("tool", "أداة", issue.tools), ...add("code", "Claude Code", issue.claude_code), ...add("claude", "Claude", issue.claude)] };
+  return { ...issue, items: [...add("tool", "أداة", issue.tools), ...add("platform", "منصة", issue.platforms), ...add("code", "Claude Code", issue.claude_code), ...add("claude", "Claude", issue.claude)] };
 }
 
 const match = (x) =>
@@ -153,7 +153,7 @@ function draw() {
 
 function chips() {
   const cats = [...new Set(issues.flatMap((i) => i.items.map((x) => x.category)).filter(Boolean))];
-  const all = [["all", "الكل"], ["tool", "الأدوات"], ["code", "Claude Code"], ["claude", "Claude"], ["fav", "المفضلة"], ["todo", "أدوات لم أجربها"], ...cats.map((c) => [c, c])];
+  const all = [["all", "الكل"], ["tool", "الأدوات"], ["platform", "ChatGPT وGemini وغيرهما"], ["code", "Claude Code"], ["claude", "Claude"], ["fav", "المفضلة"], ["todo", "أدوات لم أجربها"], ...cats.map((c) => [c, c])];
   $("#chips").replaceChildren(...all.map(([key, label]) => {
     const b = el("button", { type: "button", textContent: label });
     b.setAttribute("aria-pressed", key === filter);
