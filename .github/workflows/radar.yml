@@ -13,29 +13,62 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency: ai-radar
 
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: node agent.mjs
+
+      - name: اختبار تليجرام
+        if: inputs.test_only
+        run: node agent.mjs test
+
+      - name: إنشاء النشرة
+        id: agent
+        if: ${{ !inputs.test_only }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MODEL: ${{ vars.MODEL }}
-          TEST_ONLY: ${{ inputs.test_only }}
-      - name: حفظ الذاكرة
+        run: node agent.mjs
+
+      - name: حفظ النشرة والذاكرة
+        if: ${{ !inputs.test_only }}
         run: |
-          [ -f state.json ] || exit 0
           git config user.name "ai-radar"
           git config user.email "ai-radar@users.noreply.github.com"
-          git add state.json
-          git diff --cached --quiet || { git commit -m "تحديث الذاكرة" && git push; }
+          git add state.json docs/data.json
+          git diff --cached --quiet && exit 0
+          git commit -m "نشرة جديدة"
+          git pull --rebase
+          git push
+
+      - name: تجهيز الصفحة
+        if: steps.agent.outputs.new == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+      - name: نشر الصفحة
+        id: deploy
+        if: steps.agent.outputs.new == 'true'
+        uses: actions/deploy-pages@v4
+
+      - name: تنبيه تليجرام
+        if: steps.agent.outputs.new == 'true'
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: node agent.mjs notify
