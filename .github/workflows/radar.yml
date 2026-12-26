@@ -1,0 +1,41 @@
+name: AI Radar
+
+on:
+  schedule:
+    # الأحد والأربعاء 6:43 صباحًا بتوقيت السعودية (03:43 UTC)
+    - cron: "43 3 * * 0,3"
+  workflow_dispatch:
+    inputs:
+      test_only:
+        description: "اختبار تليجرام فقط (مجاني)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: ai-radar
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node agent.mjs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODEL: ${{ vars.MODEL }}
+          TEST_ONLY: ${{ inputs.test_only }}
+      - name: حفظ الذاكرة
+        run: |
+          [ -f state.json ] || exit 0
+          git config user.name "ai-radar"
+          git config user.email "ai-radar@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || { git commit -m "تحديث الذاكرة" && git push; }
